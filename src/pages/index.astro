@@ -155,7 +155,7 @@ const DATA = {
   height: layout.height,
   nodes: layout.nodes.map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, size: n.size })),
   items,
-  start: 'lebedev-lab',
+  start: 'fizan',
 };
 
 ---
@@ -348,6 +348,10 @@ const DATA = {
       <button class="close" id="hint-close" aria-label="Закрыть">✕</button>
       <div id="hint-content"></div>
     </aside>
+
+    <div class="toast" id="toast">
+      <b>Клик</b> по домику или бюсту — справка · <b>Shift + колесо</b> — зум · <b>перетаскивание</b> — панорама
+    </div>
 
     <div class="legend" id="legend">
       <button class="hide" id="legend-hide" title="Скрыть легенду">✕</button>

@@ -332,13 +332,27 @@ window.addEventListener('resize', () => {
 });
 
 /* ------------------------------------------------------------------ init */
+function showToast() {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  setTimeout(() => t.classList.add('show'), 700);
+  const hide = () => {
+    t.classList.remove('show');
+    viewport.removeEventListener('pointerdown', hide);
+    viewport.removeEventListener('wheel', hide);
+  };
+  setTimeout(hide, 9000);
+  viewport.addEventListener('pointerdown', hide, { once: true });
+  viewport.addEventListener('wheel', hide, { once: true });
+}
+
 function init() {
   apply();
   requestAnimationFrame(() => {
     const y = viewport.clientHeight;
     const start = nodeMap.get(data.start);
     if (start) {
-      k = Math.min(0.85, Math.max(0.5, viewport.clientWidth / 1600));
+      k = Math.min(0.62, Math.max(0.34, viewport.clientWidth / 2400));
       tx = viewport.clientWidth * 0.52 - start.x * k;
       ty = y * 0.28 - start.y * k;
       clampPan();
@@ -350,6 +364,7 @@ function init() {
 }
 
 init();
+showToast();
 
 (window as any).__tree = {
   centerOn,
