@@ -115,7 +115,22 @@ body::before {
   overflow: hidden;
   cursor: grab;
   z-index: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+  -webkit-touch-callout: none;
 }
+
+#viewport svg,
+#viewport text,
+#world,
+.node,
+.node * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#viewport.dragging * { cursor: grabbing; }
 
 #viewport.dragging { cursor: grabbing; }
 
