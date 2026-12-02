@@ -436,7 +436,8 @@ body::before {
   border: 1px solid rgba(215, 169, 78, 0.28);
   color: #dcc9a2;
   background: rgba(215, 169, 78, 0.07);
-  white-space: nowrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .chip.status-active { border-color: rgba(215, 169, 78, 0.5); color: #f2d08a; }
@@ -519,8 +520,8 @@ body::before {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: 104px;
-  transform: translate(-50%, 12px);
+  top: 84px;
+  transform: translate(-50%, -10px);
   z-index: 45;
   padding: 9px 18px;
   border-radius: 999px;
@@ -537,6 +538,10 @@ body::before {
 }
 
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 860px) {
+  .toast { top: 66px; font-size: 12px; padding: 8px 14px; }
+}
 .toast b { color: var(--gold-bright); font-weight: 600; }
 
 .legend {
