@@ -160,6 +160,20 @@ body::before {
   stroke-width: 1.6;
 }
 
+.city-group rect {
+  fill: rgba(215, 169, 78, 0.026);
+  stroke: rgba(215, 169, 78, 0.17);
+  stroke-width: 1.2;
+  stroke-dasharray: 8 10;
+}
+
+.city-group text {
+  fill: rgba(226, 190, 120, 0.66);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+}
+
 .level-line {
   stroke: rgba(215, 169, 78, 0.09);
   stroke-width: 1;
@@ -173,7 +187,7 @@ body::before {
 }
 
 .edge-teacher {
-  stroke: rgba(139, 108, 240, 0.34);
+  stroke: rgba(139, 108, 240, 0.28);
   stroke-width: 1.6;
   stroke-dasharray: 4 7;
 }
@@ -530,6 +544,14 @@ body::before {
 .legend .sw.closed { background: linear-gradient(180deg, #55555e, #35353c); }
 .legend .sw.merged { background: linear-gradient(180deg, #a48bf5, #5b3fae); }
 .legend .sw.bust { background: linear-gradient(180deg, #e7ca92, #b08a45); border-radius: 50% 50% 4px 4px; }
+.legend .dashbox {
+  width: 18px;
+  height: 12px;
+  border: 1px dashed rgba(215, 169, 78, 0.5);
+  border-radius: 4px;
+  display: inline-block;
+}
+
 .legend .dash { width: 22px; height: 0; border-top: 2px dashed rgba(139, 108, 240, 0.8); }
 .legend .solid { width: 22px; height: 0; border-top: 2px solid rgba(215, 169, 78, 0.7); }
 

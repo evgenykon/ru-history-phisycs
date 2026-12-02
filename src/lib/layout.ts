@@ -79,9 +79,10 @@ export interface Level {
 
 const CLUSTER_W = 660;
 const CLUSTER_GAP = 40;
+const CITY_GAP = 170;
 const PEOPLE_TOP = 255;
 const ROW_H = 250;
-const PER_ROW = 6;
+const PER_ROW = 10;
 
 function wrap(text: string, maxChars: number, maxLines = 3): string[] {
   const words = text.split(/\s+/);
@@ -183,20 +184,26 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
     });
     const placed: Array<{ s: SchoolInput; clusterX: number; clusterW: number }> = [];
     let x = 0;
+    let prevCity = '';
     for (const s of list) {
       const folks = peopleBySchool.get(s.id)?.length ?? 0;
-      const cw = Math.max(CLUSTER_W, Math.min(folks, PER_ROW) * 168 + 150);
+      const cw = Math.max(CLUSTER_W, folks * 172 + 150);
+      const gap = prevCity && prevCity !== s.city ? CITY_GAP : CLUSTER_GAP;
+      if (prevCity) x += gap;
       placed.push({ s, clusterX: x, clusterW: cw });
-      x += cw + CLUSTER_GAP;
+      x += cw;
+      prevCity = s.city;
     }
     levelOrder.set(lvl, placed);
-    levelWidths.set(lvl, Math.max(0, x - CLUSTER_GAP));
+    levelWidths.set(lvl, Math.max(0, x));
     levels[lvl].count = list.length;
   }
 
   const maxWidth = Math.max(...Array.from(levelWidths.values()), CLUSTER_W);
 
   const personNodes: PersonNode[] = [];
+  const cityGroups: Array<{ city: string; level: number; x: number; y: number; w: number; h: number }> = [];
+  const schoolBounds = new Map<string, { l: number; t: number; r: number; b: number }>();
 
   for (const [lvl, placed] of levelOrder) {
     const width = levelWidths.get(lvl)!;
@@ -228,6 +235,11 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
       };
       nodes.push(sn);
 
+      // границы кластера (для рамки города)
+      let boundsX1 = cx - w / 2;
+      let boundsX2 = cx + w / 2;
+      let boundsY2 = cy + (folks.length ? PEOPLE_TOP + 120 : h / 2 + 96);
+
       // веер людей
       if (folks.length) {
         const rows: PersonInput[][] = [];
@@ -253,11 +265,46 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
             };
             personNodes.push(pn);
             nodes.push(pn);
+            boundsX1 = Math.min(boundsX1, px - 74);
+            boundsX2 = Math.max(boundsX2, px + 74);
             edges.push({ from: s.id, to: p.id, type: 'fan' });
           });
         });
       }
+
+      schoolBounds.set(s.id, { l: boundsX1, t: cy - h / 2 - w * 0.44, r: boundsX2, b: boundsY2 });
     }
+
+    // ---- рамки городов внутри уровня
+    let cur: { city: string; level: number; l: number; t: number; r: number; b: number } | null = null;
+    for (const { s } of placed) {
+      const bb = schoolBounds.get(s.id);
+      if (!bb) continue;
+      if (cur && cur.city === s.city) {
+        cur.l = Math.min(cur.l, bb.l);
+        cur.t = Math.min(cur.t, bb.t);
+        cur.r = Math.max(cur.r, bb.r);
+        cur.b = Math.max(cur.b, bb.b);
+      } else {
+        if (cur) cityGroups.push(toGroup(cur));
+        cur = { city: s.city, level: lvl, l: bb.l, t: bb.t, r: bb.r, b: bb.b };
+      }
+    }
+    if (cur) cityGroups.push(toGroup(cur));
+  }
+
+  function toGroup(g: { city: string; level: number; l: number; t: number; r: number; b: number }) {
+    const padX = 34;
+    const padTop = 54;
+    const padBottom = 26;
+    return {
+      city: g.city,
+      level: g.level,
+      x: g.l - padX,
+      y: g.t - padTop,
+      w: g.r - g.l + padX * 2,
+      h: g.b - g.t + padTop + padBottom,
+    };
   }
 
   // ---- родственные связи школ
@@ -295,6 +342,7 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
     nodes,
     edges,
     levels,
+    cityGroups,
     width: maxX - minX + 160,
     height: maxH,
     shiftX,
