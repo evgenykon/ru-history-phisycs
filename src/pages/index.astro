@@ -1,0 +1,369 @@
+---
+import '../styles/global.css';
+import { getCollection } from 'astro:content';
+import { marked } from 'marked';
+import { buildLayout, type PersonNode, type SchoolNode, type TreeNode } from '../lib/layout';
+
+const schEntries = await getCollection('schools');
+const perEntries = await getCollection('people');
+
+const md = (s: string | undefined) => marked.parse(s ?? '', { async: false }) as string;
+const base = import.meta.env.BASE_URL;
+const photoUrl = (p: string | null) => (p ? base.replace(/\/$/, '') + '/' + p.replace(/^\//, '') : null);
+
+const schools = schEntries.map((e) => ({
+  id: e.id,
+  title: e.data.title,
+  short: e.data.short ?? e.data.title,
+  kind: e.data.kind,
+  city: e.data.city,
+  founded: e.data.founded,
+  closed: e.data.closed ?? null,
+  status: e.data.status,
+  mergedInto: e.data.mergedInto ?? null,
+  size: e.data.size,
+  parents: e.data.parents,
+  body: md(e.body),
+  photo: photoUrl(e.data.photo ?? null),
+}));
+
+const people = perEntries.map((e) => ({
+  id: e.id,
+  name: e.data.name,
+  birth: e.data.birth,
+  death: e.data.death ?? null,
+  city: e.data.city,
+  size: e.data.size,
+  schools: e.data.schools,
+  teacher: e.data.teacher ?? null,
+  rank: e.data.rank ?? '',
+  awards: e.data.awards,
+  body: md(e.body),
+  photo: photoUrl(e.data.photo ?? null),
+}));
+
+const layout = buildLayout(schools, people);
+const nodeById = new Map<string, TreeNode>(layout.nodes.map((n) => [n.id, n]));
+const schoolById = new Map(schools.map((s) => [s.id, s]));
+const personById = new Map(people.map((p) => [p.id, p]));
+
+// ---------------------------------------------------------------- геометрия
+const houseW = (size: number) => 96 + size * 16;
+const houseH = (size: number) => 66 + size * 11;
+const roofPeak = (size: number) => houseH(size) / 2 + houseW(size) * 0.44;
+
+function fanPath(a: SchoolNode, b: PersonNode) {
+  const sy = a.y + a.h / 2 + 4;
+  const ty = b.y - 46;
+  const sx = a.x + (b.x - a.x) * 0.16;
+  return `M ${sx.toFixed(1)} ${sy.toFixed(1)} C ${sx.toFixed(1)} ${(sy + 80).toFixed(1)}, ${b.x.toFixed(1)} ${(ty - 90).toFixed(1)}, ${b.x.toFixed(1)} ${ty.toFixed(1)}`;
+}
+
+function lineagePath(a: SchoolNode, b: SchoolNode) {
+  const sy = a.y + a.h / 2;
+  const ty = b.y - roofPeak(b.size) - 6;
+  const mid = (sy + ty) / 2;
+  return `M ${a.x.toFixed(1)} ${sy.toFixed(1)} C ${a.x.toFixed(1)} ${mid.toFixed(1)}, ${b.x.toFixed(1)} ${mid.toFixed(1)}, ${b.x.toFixed(1)} ${ty.toFixed(1)}`;
+}
+
+function teacherPath(a: PersonNode, b: PersonNode) {
+  const dx = b.x - a.x;
+  const dir = dx === 0 ? 1 : Math.sign(dx);
+  const off = Math.min(160, Math.max(50, Math.abs(dx) * 0.32));
+  return `M ${(a.x + dir * 26).toFixed(1)} ${a.y.toFixed(1)} C ${(a.x + dir * (26 + off)).toFixed(1)} ${a.y.toFixed(1)}, ${(b.x - dir * (26 + off)).toFixed(1)} ${b.y.toFixed(1)}, ${(b.x - dir * 26).toFixed(1)} ${b.y.toFixed(1)}`;
+}
+
+interface EdgeOut { d: string; type: string; from: string; to: string }
+const edgesOut: EdgeOut[] = [];
+for (const e of layout.edges) {
+  const a = nodeById.get(e.from);
+  const b = nodeById.get(e.to);
+  if (!a || !b) continue;
+  let d = '';
+  if (e.type === 'fan' && a.kind === 'school' && b.kind === 'person') d = fanPath(a, b);
+  else if (e.type === 'lineage' && a.kind === 'school' && b.kind === 'school') d = lineagePath(a, b);
+  else if (e.type === 'teacher' && a.kind === 'person' && b.kind === 'person') d = teacherPath(a, b);
+  else if (e.type === 'merge' && a.kind === 'school' && b.kind === 'school') d = lineagePath(a, b);
+  if (d) edgesOut.push({ d, type: e.type, from: e.from, to: e.to });
+}
+
+// ---------------------------------------------------------------- справка
+type Item = Record<string, any>;
+const items: Record<string, Item> = {};
+
+for (const s of schools) {
+  const n = nodeById.get(s.id) as SchoolNode | undefined;
+  const rels: Array<{ id: string; label: string; kind: string }> = [];
+  for (const p of s.parents) {
+    const ps = schoolById.get(p);
+    if (ps) rels.push({ id: p, label: ps.title, kind: 'school' });
+  }
+  if (s.mergedInto) {
+    const ms = schoolById.get(s.mergedInto);
+    if (ms) rels.push({ id: s.mergedInto, label: ms.title, kind: 'school' });
+  }
+  for (const pid of n?.people ?? []) {
+    const pp = personById.get(pid);
+    if (pp) rels.push({ id: pid, label: pp.name, kind: 'person' });
+  }
+  items[s.id] = {
+    kind: 'school',
+    title: s.title,
+    city: s.city,
+    type: s.kind,
+    founded: s.founded,
+    closed: s.closed,
+    status: s.status,
+    size: s.size,
+    body: s.body,
+    photo: s.photo,
+    rels,
+    mergedInto: s.mergedInto ? schoolById.get(s.mergedInto)?.title ?? null : null,
+  };
+}
+
+for (const p of people) {
+  const rels: Array<{ id: string; label: string; kind: string }> = [];
+  for (const sid of p.schools) {
+    const s = schoolById.get(sid);
+    if (s) rels.push({ id: sid, label: s.title, kind: 'school' });
+  }
+  const teacher = p.teacher ? personById.get(p.teacher) : null;
+  if (teacher) rels.push({ id: teacher.id, label: teacher.name, kind: 'person' });
+  for (const st of people.filter((x) => x.teacher === p.id)) {
+    rels.push({ id: st.id, label: st.name, kind: 'person' });
+  }
+  items[p.id] = {
+    kind: 'person',
+    title: p.name,
+    city: p.city,
+    birth: p.birth,
+    death: p.death,
+    rank: p.rank,
+    awards: p.awards,
+    size: p.size,
+    body: p.body,
+    photo: p.photo,
+    teacher: teacher ? teacher.name : null,
+    rels,
+  };
+}
+
+const DATA = {
+  levels: layout.levels,
+  width: layout.width,
+  height: layout.height,
+  nodes: layout.nodes.map((n) => ({ id: n.id, kind: n.kind, x: n.x, y: n.y, size: n.size })),
+  items,
+  start: 'lebedev-lab',
+};
+
+---
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Физические школы России — интерактивное дерево</title>
+    <meta name="description" content="Интерактивное дерево физических школ России с 1724 года: институты, кафедры, учёные, учителя и ученики." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Gentium+Plus:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>Физические школы России</h1>
+        <p>Институты, кафедры и их люди · 1724 — наши дни</p>
+      </div>
+      <div class="tools">
+        <button id="hint-toggle" title="Открыть справку">?</button>
+        <span class="zoomval" id="zoomval">100%</span>
+        <button id="zoom-out" title="Уменьшить">−</button>
+        <button id="zoom-in" title="Увеличить">+</button>
+        <button id="fit" title="Показать всё дерево">⤢</button>
+      </div>
+    </header>
+
+    <div id="viewport">
+      <div id="world">
+        <svg id="tree" width={layout.width} height={layout.height} viewBox={`0 0 ${layout.width} ${layout.height}`} xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="g-active" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f4dfae" />
+              <stop offset="55%" stop-color="#d9b071" />
+              <stop offset="100%" stop-color="#b98d42" />
+            </linearGradient>
+            <linearGradient id="g-roof" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e9c67f" />
+              <stop offset="100%" stop-color="#966b28" />
+            </linearGradient>
+            <linearGradient id="g-closed" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#5c5c66" />
+              <stop offset="100%" stop-color="#32323a" />
+            </linearGradient>
+            <linearGradient id="g-closed-roof" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#6b6b76" />
+              <stop offset="100%" stop-color="#3c3c45" />
+            </linearGradient>
+            <linearGradient id="g-merged" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#a48bf5" />
+              <stop offset="100%" stop-color="#5b3fae" />
+            </linearGradient>
+            <linearGradient id="g-merged-roof" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#b9a4ff" />
+              <stop offset="100%" stop-color="#6a4bc8" />
+            </linearGradient>
+            <linearGradient id="bust-5" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#f6e0ab" />
+              <stop offset="60%" stop-color="#d3a95c" />
+              <stop offset="100%" stop-color="#9e7830" />
+            </linearGradient>
+            <linearGradient id="bust-4" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#d9c8a4" />
+              <stop offset="100%" stop-color="#8f7a52" />
+            </linearGradient>
+            <linearGradient id="bust-3" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#bcb4d2" />
+              <stop offset="100%" stop-color="#6f6689" />
+            </linearGradient>
+            <radialGradient id="glow-gold">
+              <stop offset="0%" stop-color="rgba(242,208,138,0.35)" />
+              <stop offset="100%" stop-color="rgba(242,208,138,0)" />
+            </radialGradient>
+            <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="3" />
+            </filter>
+          </defs>
+
+          <g id="levels">
+            {layout.levels.map((l) => (
+              <line class="level-line" x1="0" x2={layout.width} y1={l.y + 20} y2={l.y + 20} />
+            ))}
+          </g>
+
+          <g id="edges">
+            {edgesOut.map((e) => (
+              <path class={`edge edge-${e.type}`} data-from={e.from} data-to={e.to} d={e.d} />
+            ))}
+          </g>
+
+          <g id="nodes">
+            {layout.nodes.map((n) => {
+              if (n.kind === 'school') {
+                const w = n.w;
+                const h = n.h;
+                const peak = w * 0.44;
+                const grad = n.status === 'active' ? 'g-active' : n.status === 'closed' ? 'g-closed' : 'g-merged';
+                const roofGrad = n.status === 'active' ? 'g-roof' : n.status === 'closed' ? 'g-closed-roof' : 'g-merged-roof';
+                const nameY = h / 2 + 24;
+                return (
+                  <g class={`node school status-${n.status} s${n.size}`} data-id={n.id} transform={`translate(${n.x} ${n.y})`}>
+                    <ellipse cx="0" cy={h / 2 + 6} rx={w * 0.75} ry="16" fill="rgba(0,0,0,0.45)" filter="url(#soft)" />
+
+                    <path class="roof" d={`M ${-w / 2 - 10} ${-h / 2} L 0 ${-h / 2 - peak} L ${w / 2 + 10} ${-h / 2} Z`} fill={`url(#${roofGrad})`} stroke="rgba(255,240,205,0.35)" stroke-width="1" />
+                    <rect class="body" x={-w / 2} y={-h / 2} width={w} height={h} rx="3" fill={`url(#${grad})`} stroke="rgba(255,245,220,0.35)" stroke-width="1" />
+                    <rect x={-w / 2 + 8} y={-h / 2 + 8} width={w - 16} height={h - 16} rx="2" fill="none" stroke="rgba(60,40,10,0.22)" stroke-width="1" />
+                    {[0, 1, 2].map((i) => (
+                      <rect
+                        x={-w / 2 + 14 + i * ((w - 28) / 3)}
+                        y={-h / 2 + 14}
+                        width={(w - 28) / 3 - 6}
+                        height={h * 0.3}
+                        rx="1.5"
+                        fill="rgba(40,28,8,0.26)"
+                      />
+                    ))}
+                    <rect x={-9} y={h / 2 - 26} width="18" height="26" rx="1.5" fill="rgba(40,28,8,0.34)" />
+                    {n.status === 'closed' && (
+                      <g class="cross">
+                        <line x1={-w / 2 + 6} y1={-h / 2 + 6} x2={w / 2 - 6} y2={h / 2 - 6} />
+                        <line x1={w / 2 - 6} y1={-h / 2 + 6} x2={-w / 2 + 6} y2={h / 2 - 6} />
+                      </g>
+                    )}
+                    <rect
+                      class="plate"
+                      x={-Math.max(...n.titleLines.map((l) => l.length)) * 4.4 - 10}
+                      y={nameY - 15}
+                      width={Math.max(...n.titleLines.map((l) => l.length)) * 8.8 + 20}
+                      height={n.titleLines.length * 18 + 34}
+                      rx="4"
+                    />
+                    {n.titleLines.map((line, i) => (
+                      <text class="shade" x="0" y={nameY + i * 18}>
+                        {line}
+                      </text>
+                    ))}
+                    <text class="built" x="0" y={nameY + n.titleLines.length * 18 + 4}>
+                      {n.founded}
+                      {n.closed ? `–${n.closed}` : ''}
+                    </text>
+                  </g>
+                );
+              }
+              const k = 0.72 + n.size * 0.1;
+              return (
+                <g
+                  class={`node person s${n.size} ${n.years.includes('н. в.') ? 'alive' : ''}`}
+                  data-id={n.id}
+                  transform={`translate(${n.x} ${n.y})`}
+                >
+                  <ellipse cx="0" cy={62 * k} rx="34" ry="9" fill="rgba(0,0,0,0.4)" filter="url(#soft)" />
+
+                  <g transform={`scale(${k})`} class="bust">
+                    <path
+                      d="M -30 34 C -30 8 -18 -2 0 -2 C 18 -2 30 8 30 34 Z"
+                      fill={`url(#bust-${Math.min(5, Math.max(3, n.size))})`}
+                      stroke="rgba(255,246,224,0.45)"
+                      stroke-width="1"
+                    />
+                    <rect x="-7" y="-13" width="14" height="14" fill={`url(#bust-${Math.min(5, Math.max(3, n.size))})`} />
+                    <ellipse cx="0" cy="-24" rx="12.5" ry="15.5" fill={`url(#bust-${Math.min(5, Math.max(3, n.size))})`} stroke="rgba(255,246,224,0.5)" stroke-width="1" />
+                    <path d="M -13 -26 C -13 -38 -6 -42 0 -42 C 6 -42 13 -38 13 -26" fill="rgba(30,24,14,0.28)" />
+                    <rect x="-19" y="34" width="38" height="9" rx="1.5" fill={`url(#bust-${Math.min(5, Math.max(3, n.size))})`} stroke="rgba(255,246,224,0.35)" stroke-width="0.8" />
+                    <rect x="-27" y="43" width="54" height="6" rx="1" fill="rgba(90,72,40,0.85)" />
+                  </g>
+                  <text class="pname" x="0" y="80">
+                    {n.nameLines[0]}
+                  </text>
+                  <text class="pname" x="0" y="94">
+                    {n.nameLines[1] ?? ''}
+                  </text>
+                  <text class="pyears" x="0" y="109">
+                    {n.years}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <div id="timeline">
+      <div class="axis"></div>
+    </div>
+
+    <aside class="hint hidden" id="hint">
+      <button class="close" id="hint-close" aria-label="Закрыть">✕</button>
+      <div id="hint-content"></div>
+    </aside>
+
+    <div class="legend" id="legend">
+      <button class="hide" id="legend-hide" title="Скрыть легенду">✕</button>
+      <div class="row">
+        <span class="it"><span class="sw active"></span>школа действует</span>
+        <span class="it"><span class="sw closed"></span>закрыта (✕)</span>
+        <span class="it"><span class="sw merged"></span>вошла в состав</span>
+        <span class="it"><span class="sw bust"></span>учёный</span>
+        <span class="it"><span class="solid"></span>преемственность</span>
+        <span class="it"><span class="dash"></span>учитель → ученик</span>
+      </div>
+    </div>
+
+    <script id="tree-data" type="application/json" set:html={JSON.stringify(DATA)}></script>
+    <script>
+      import '../scripts/app.ts';
+    </script>
+  </body>
+</html>
