@@ -226,6 +226,11 @@ function renderHint(id: string) {
     )
     .join('');
 
+  const hasTeacher = it.kind === 'person' && (!!it.teacher || (it.students ?? []).length > 0);
+  const edgeNote = hasTeacher
+    ? `<div class="edge-note"><span class="ln teach"></span>учитель<span class="ln stud"></span>ученики</div>`
+    : '';
+
   hintContent.innerHTML = `
     <div class="hint-head">
       ${photo}
@@ -236,7 +241,7 @@ function renderHint(id: string) {
     </div>
     <div class="body">${it.body || ''}</div>
     ${awards}
-    ${rels ? `<div class="links"><h3>Связи</h3>${rels}</div>` : ''}
+    ${rels ? `<div class="links"><h3>Связи</h3>${edgeNote}${rels}</div>` : ''}
   `;
 
   hintContent.querySelectorAll<HTMLElement>('[data-goto]').forEach((el) => {
@@ -264,9 +269,18 @@ function select(id: string, focus: boolean) {
   el?.classList.add('selected');
 
   edgeEls.forEach((e) => {
+    e.classList.remove('hot', 'hot-teacher', 'hot-student', 'dim');
     const on = e.dataset.from === id || e.dataset.to === id;
-    e.classList.toggle('hot', on);
-    e.classList.toggle('dim', !on);
+    if (!on) {
+      e.classList.add('dim');
+      return;
+    }
+    if (e.classList.contains('edge-teacher')) {
+      // ребро ведёт от учителя к ученику: входящее — учитель, исходящее — ученики
+      e.classList.add(e.dataset.to === id ? 'hot-teacher' : 'hot-student');
+    } else {
+      e.classList.add('hot');
+    }
   });
   document.querySelectorAll<SVGGElement>('.node').forEach((n) => {
     n.classList.remove('hidden-rel');
@@ -305,7 +319,7 @@ document.getElementById('legend-hide')?.addEventListener('click', () => {
 document.getElementById('hint-close')?.addEventListener('click', () => {
   hint.classList.add('hidden');
   document.querySelectorAll('.node.selected').forEach((el) => el.classList.remove('selected'));
-  edgeEls.forEach((e) => e.classList.remove('hot', 'dim'));
+  edgeEls.forEach((e) => e.classList.remove('hot', 'hot-teacher', 'hot-student', 'dim'));
 });
 document.getElementById('hint-toggle')?.addEventListener('click', () => {
   if (hint.classList.contains('hidden')) {
@@ -320,7 +334,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     hint.classList.add('hidden');
     document.querySelectorAll('.node.selected').forEach((el) => el.classList.remove('selected'));
-    edgeEls.forEach((el) => el.classList.remove('hot', 'dim'));
+    edgeEls.forEach((el) => el.classList.remove('hot', 'hot-teacher', 'hot-student', 'dim'));
   }
   if (e.key === '+' || e.key === '=') zoomAt(viewport.clientWidth / 2, viewport.clientHeight / 2, 1.2);
   if (e.key === '-') zoomAt(viewport.clientWidth / 2, viewport.clientHeight / 2, 1 / 1.2);

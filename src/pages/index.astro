@@ -145,6 +145,7 @@ for (const p of people) {
     body: p.body,
     photo: p.photo,
     teacher: teacher ? teacher.name : null,
+    students: people.filter((x) => x.teacher === p.id).map((x) => x.name),
     rels,
   };
 }
@@ -238,13 +239,17 @@ const DATA = {
 
           <g id="cities">
             {layout.cityGroups.map((g) => {
-              const labels: number[] = [g.x + 18];
-              for (let lx = g.x + 1500; lx < g.x + g.w - 180; lx += 1500) labels.push(lx);
+              const labelW = g.city.length * 10.4;
+              const fits = labelW + 36 <= g.w;
+              const labels: Array<{ x: number; anchor: string }> = [
+                { x: fits ? g.x + 18 : g.x + g.w / 2, anchor: fits ? 'start' : 'middle' },
+              ];
+              for (let lx = g.x + 1500; lx < g.x + g.w - 180; lx += 1500) labels.push({ x: lx, anchor: 'start' });
               return (
                 <g class="city-group">
                   <rect x={g.x} y={g.y} width={g.w} height={g.h} rx="22" />
-                  {labels.map((lx) => (
-                    <text x={lx} y={g.y + 27}>{g.city.toUpperCase()}</text>
+                  {labels.map((l) => (
+                    <text x={l.x} y={g.y + 27} text-anchor={l.anchor}>{g.city.toUpperCase()}</text>
                   ))}
                 </g>
               );

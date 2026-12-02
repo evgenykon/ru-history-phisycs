@@ -198,6 +198,16 @@ body::before {
 .edge-lineage.hot { stroke: rgba(242, 208, 138, 1); }
 .edge-teacher.hot { stroke: rgba(170, 145, 255, 0.95); }
 
+.edge-teacher.hot-teacher {
+  stroke: rgba(126, 214, 160, 0.95);
+  stroke-width: 2.8;
+}
+
+.edge-teacher.hot-student {
+  stroke: rgba(176, 150, 255, 0.98);
+  stroke-width: 2.8;
+}
+
 /* ---------------------------------------------------------------- nodes */
 .node { cursor: pointer; }
 
@@ -468,6 +478,27 @@ body::before {
 }
 
 .hint .links { margin-top: 14px; }
+
+.edge-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.edge-note .ln {
+  width: 22px;
+  height: 0;
+  border-top: 2px dashed;
+  margin-left: 4px;
+}
+
+.edge-note .ln.teach { border-color: rgba(126, 214, 160, 0.9); }
+.edge-note .ln.stud { border-color: rgba(176, 150, 255, 0.95); }
 
 .rel {
   display: inline-block;

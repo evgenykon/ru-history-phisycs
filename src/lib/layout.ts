@@ -265,14 +265,21 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
             };
             personNodes.push(pn);
             nodes.push(pn);
-            boundsX1 = Math.min(boundsX1, px - 74);
-            boundsX2 = Math.max(boundsX2, px + 74);
+            const nameHalf = Math.max(74, Math.max(...pn.nameLines.map((l) => l.length)) * 3.9);
+            boundsX1 = Math.min(boundsX1, px - nameHalf);
+            boundsX2 = Math.max(boundsX2, px + nameHalf);
             edges.push({ from: s.id, to: p.id, type: 'fan' });
           });
         });
       }
 
-      schoolBounds.set(s.id, { l: boundsX1, t: cy - h / 2 - w * 0.44, r: boundsX2, b: boundsY2 });
+      const plateHalf = Math.max(...sn.titleLines.map((l) => l.length)) * 4.55 + 16;
+      schoolBounds.set(s.id, {
+        l: Math.min(boundsX1, cx - plateHalf),
+        t: cy - h / 2 - w * 0.44,
+        r: Math.max(boundsX2, cx + plateHalf),
+        b: boundsY2,
+      });
     }
 
     // ---- рамки городов внутри уровня
@@ -297,12 +304,15 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
     const padX = 34;
     const padTop = 54;
     const padBottom = 26;
+    const minW = g.city.length * 10.4 + 40;
+    const rawW = g.r - g.l + padX * 2;
+    const w = Math.max(rawW, minW);
     return {
       city: g.city,
       level: g.level,
-      x: g.l - padX,
+      x: g.l - padX - (w - rawW) / 2,
       y: g.t - padTop,
-      w: g.r - g.l + padX * 2,
+      w,
       h: g.b - g.t + padTop + padBottom,
     };
   }
@@ -337,6 +347,7 @@ export function buildLayout(schools: SchoolInput[], people: PersonInput[]) {
   // нормализация: сдвиг вправо, чтобы не было отрицательных координат
   const shiftX = -minX + 80;
   for (const n of nodes) n.x += shiftX;
+  for (const g of cityGroups) g.x += shiftX;
 
   return {
     nodes,
